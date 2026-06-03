@@ -1,0 +1,139 @@
+在线考试系统设计说明书
+1. 系统体系架构
+本系统采用典型的 B/S（浏览器/服务器）三层架构：
+表现层（前端）
+技术：HTML + CSS + JavaScript / Vue
+功能：页面展示、用户交互
+业务逻辑层（后端）
+技术：Spring Boot / Django
+功能：处理业务逻辑（考试、评分、用户管理等）
+数据层（数据库）
+技术：MySQL
+功能：数据存储与管理
+系统结构如下（文字版）：
+用户浏览器 → Web服务器 → 应用服务器 → 数据库
+2. 系统功能结构（层次结构）
+系统功能采用模块化设计：
+在线考试系统
+├── 用户模块
+│ ├── 注册/登录
+│ └── 权限管理
+├── 考试模块
+│ ├── 查看考试
+│ ├── 参加考试
+│ ├── 提交试卷
+├── 题库模块
+│ ├── 添加题目
+│ ├── 修改题目
+│ ├── 删除题目
+├── 成绩模块
+│ ├── 自动评分
+│ ├── 成绩查询
+│ └── 成绩统计
+└── 管理模块
+├── 创建考试
+├── 发布考试
+└── 用户管理
+3. 时序图（顺序图）及说明
+学生参加考试流程
+说明：
+该时序图描述了学生从登录到完成考试的完整交互过程，体现了系统与数据库之间的数据流动。
+管理员创建并发布考试流程
+4. 复杂功能的算法设计
+自动评分算法（核心功能）
+适用于选择题：
+伪代码如下：
+输入：学生答案列表 student_answers
+输入：标准答案列表 correct_answers
+score = 0
+
+for i from 1 to n:
+    if student_answers[i] == correct_answers[i]:
+        score += question[i].score
+
+输出：score
+流程说明：
+逐题比较学生答案与标准答案，相同则累计分值，最终得到总成绩。
+5. 面向对象类图设计
+主要类设计如下：
+User（用户类）
+属性：userId, username, password, role
+方法：login(), register()
+Question（题目类）
+属性：id, content, answer, score
+方法：checkAnswer()
+Exam（考试类）
+属性：examId, name, startTime, endTime
+方法：createExam(), publishExam()
+Paper（试卷类）
+属性：paperId, questions
+方法：generatePaper()
+Score（成绩类）
+属性：scoreId, userId, examId, score
+方法：calculateScore()
+类之间关系：
+User 与 Score：关联
+Exam 与 Paper：组合
+Paper 与 Question：聚合
+6. 接口设计
+用户登录接口
+URL：/api/login
+方法：POST
+输入：
+username
+password
+输出：
+登录状态
+用户信息
+获取考试列表接口
+URL：/api/exams
+方法：GET
+输出：考试列表
+提交试卷接口
+URL：/api/submit
+方法：POST
+输入：
+examId
+answers
+输出：
+成绩
+7. 数据库物理设计
+用户表（user）
+试题表（question）
+考试表（exam）
+成绩表（score）
+8. UI（界面）设计
+主要界面包括：
+登录界面
+输入用户名、密码
+登录按钮
+学生界面
+考试列表
+开始考试按钮
+考试界面
+显示题目
+提交按钮
+管理员界面
+题库管理
+考试管理
+成绩统计
+字段名 | 类型 | 说明
+user_id | int | 主键
+username | varchar(50) | 用户名
+password | varchar(100) | 密码
+role | varchar(20) | 角色
+字段名 | 类型 | 说明
+question_id | int | 主键
+content | text | 题目内容
+answer | varchar(10) | 正确答案
+score | int | 分值
+字段名 | 类型 | 说明
+exam_id | int | 主键
+name | varchar(100) | 考试名称
+start_time | datetime | 开始时间
+end_time | datetime | 结束时间
+字段名 | 类型 | 说明
+score_id | int | 主键
+user_id | int | 用户ID
+exam_id | int | 考试ID
+score | int | 分数
