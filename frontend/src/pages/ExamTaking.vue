@@ -1,10 +1,10 @@
 <template>
   <div v-if="exam">
     <h2>{{ exam.name }}</h2>
-    <div>倒计时: {{ minutes }}:{{ seconds }}</div>
+    <div style="color: red; font-weight: bold;">倒计时: {{ minutes }}:{{ seconds }}</div>
     <el-divider />
     <div v-for="q in questions" :key="q.questionId" class="question">
-      <div>{{ q.questionId }}. {{ q.content }}</div>
+      <div><strong>{{ q.questionId }}. {{ q.content }}</strong></div>
       <el-radio-group v-model="answers[q.questionId]">
         <el-radio v-for="(opt, idx) in parseOptions(q.options)" :key="idx" :label="optionKey(idx)">{{ opt }}</el-radio>
       </el-radio-group>
@@ -12,16 +12,16 @@
     <el-button type="primary" @click="submit">提交试卷</el-button>
     <el-button @click="$emit('close')">退出</el-button>
 
-    <el-dialog :visible.sync="showResult" title="成绩">
-      <div>总分: {{ result.total }}</div>
+    <el-dialog v-model="showResult" title="成绩">
+      <div style="margin-bottom: 16px;"><strong>总分: {{ result.total }}</strong></div>
       <el-table :data="result.details">
         <el-table-column prop="questionId" label="题目ID"/>
         <el-table-column prop="score" label="得分"/>
         <el-table-column prop="correctAnswer" label="正确答案"/>
       </el-table>
-      <span slot="footer" class="dialog-footer">
+      <template #footer>
         <el-button @click="showResult = false">关闭</el-button>
-      </span>
+      </template>
     </el-dialog>
   </div>
 </template>

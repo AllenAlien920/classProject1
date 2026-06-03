@@ -1,4 +1,4 @@
-FROM maven:3.9.0-eclipse-temurin-17 as builder
+FROM maven:3.9.0-eclipse-temurin-17 AS builder
 WORKDIR /build
 COPY pom.xml ./
 COPY src ./src
