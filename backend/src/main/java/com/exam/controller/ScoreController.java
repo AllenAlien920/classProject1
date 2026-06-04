@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +30,14 @@ public class ScoreController {
         this.userRepository = userRepository;
         this.examRepository = examRepository;
         this.objectMapper = objectMapper;
+    }
+
+    @GetMapping
+    public List<Map<String, Object>> listAllScores() {
+        return scoreRepository.findAll().stream()
+                .sorted(Comparator.comparing(Score::getSubmittedAt, Comparator.nullsLast(Comparator.reverseOrder())))
+                .map(this::toScoreView)
+                .toList();
     }
 
     @GetMapping("/{id}")
@@ -88,6 +97,7 @@ public class ScoreController {
         view.put("examId", s.getExamId());
         view.put("examName", examName);
         view.put("score", s.getScore() == null ? 0 : s.getScore());
+        view.put("submittedAt", s.getSubmittedAt());
         view.put("details", parseDetails(s.getDetailsJson()));
         return view;
     }

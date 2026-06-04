@@ -37,7 +37,8 @@ CREATE TABLE IF NOT EXISTS `score` (
   user_id BIGINT,
   exam_id BIGINT,
   score INT,
-  details_json LONGTEXT
+  details_json LONGTEXT,
+  submitted_at DATETIME
 ) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 SET @score_col_exists := (
@@ -58,6 +59,15 @@ SET @score_mod_ddl := IF(@score_mod_exists > 0, 'ALTER TABLE `score` MODIFY COLU
 PREPARE score_mod_stmt FROM @score_mod_ddl;
 EXECUTE score_mod_stmt;
 DEALLOCATE PREPARE score_mod_stmt;
+
+SET @submitted_col_exists := (
+  SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'score' AND COLUMN_NAME = 'submitted_at'
+);
+SET @submitted_ddl := IF(@submitted_col_exists = 0, 'ALTER TABLE `score` ADD COLUMN submitted_at DATETIME', 'SELECT 1');
+PREPARE submitted_stmt FROM @submitted_ddl;
+EXECUTE submitted_stmt;
+DEALLOCATE PREPARE submitted_stmt;
 
 ALTER TABLE `user` CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ALTER TABLE `question` CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;

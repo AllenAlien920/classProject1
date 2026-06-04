@@ -6,6 +6,7 @@
         <template v-if="isAdmin">
           <el-button type="success" @click="openExamDialog">创建考试</el-button>
           <el-button type="warning" @click="openQuestionDialog">新建题目</el-button>
+          <el-button @click="openAllScoresDialog">全部提交记录</el-button>
         </template>
       </div>
 
@@ -34,10 +35,14 @@
         <el-table-column v-if="isAdmin" label="题目数" width="80">
           <template #default="{ row }">{{ questionCounts[row.examId] ?? '—' }}</template>
         </el-table-column>
-        <el-table-column label="操作" :width="isAdmin ? 280 : 120">
+        <el-table-column label="操作" :width="isAdmin ? 340 : 120">
           <template #default="{ row }">
-            <el-button type="success" size="small" @click="startExam(row)">开始</el-button>
+            <el-tooltip v-if="!canStartExam(row)" :content="examEnterTip(row)" placement="top">
+              <el-button type="success" size="small" disabled>开始</el-button>
+            </el-tooltip>
+            <el-button v-else type="success" size="small" @click="startExam(row)">开始</el-button>
             <template v-if="isAdmin">
+              <el-button type="info" size="small" @click="openEditExamDialog(row)">编辑</el-button>
               <el-button type="primary" size="small" @click="openScoresDialog(row)">成绩</el-button>
               <el-button type="danger" size="small" @click="confirmDeleteExam(row)">删除</el-button>
             </template>
@@ -45,7 +50,7 @@
         </el-table-column>
       </el-table>
 
-      <el-dialog v-model="showExamDialog" title="创建考试" width="480px" @closed="resetExamForm">
+      <el-dialog v-model="showExamDialog" :title="examDialogTitle" width="480px" @closed="resetExamForm">
         <el-form label-width="100px">
           <el-form-item label="考试名称" required>
             <el-input v-model="examForm.name" placeholder="输入考试名称" maxlength="100" show-word-limit />
@@ -75,10 +80,13 @@
         </template>
       </el-dialog>
 
-      <el-dialog v-model="showScoresDialog" :title="scoresDialogTitle" width="720px">
+      <el-dialog v-model="showScoresDialog" :title="scoresDialogTitle" width="800px">
         <el-table v-loading="loadingScores" :data="examScores" style="width: 100%">
-          <el-table-column prop="username" label="学生" min-width="120" />
-          <el-table-column prop="score" label="总分" width="80" />
+          <el-table-column prop="username" label="学生" min-width="100" />
+          <el-table-column prop="score" label="总分" width="70" />
+          <el-table-column label="提交时间" min-width="160">
+            <template #default="{ row }">{{ formatTime(row.submittedAt) }}</template>
+          </el-table-column>
           <el-table-column label="操作" width="220" fixed="right">
             <template #default="{ row }">
               <el-button type="primary" link @click="openScoreDetail(row)">答题详情</el-button>
@@ -95,10 +103,36 @@
         </template>
       </el-dialog>
 
+      <el-dialog v-model="showAllScoresDialog" title="全部提交记录" width="900px">
+        <el-table v-loading="loadingAllScores" :data="allScores" style="width: 100%">
+          <el-table-column prop="examName" label="考试" min-width="120" show-overflow-tooltip />
+          <el-table-column prop="username" label="学生" width="100" />
+          <el-table-column prop="score" label="总分" width="70" />
+          <el-table-column label="提交时间" min-width="160">
+            <template #default="{ row }">{{ formatTime(row.submittedAt) }}</template>
+          </el-table-column>
+          <el-table-column label="操作" width="220" fixed="right">
+            <template #default="{ row }">
+              <el-button type="primary" link @click="openScoreDetail(row)">答题详情</el-button>
+              <el-button type="warning" link @click="openScoreEdit(row)">改分</el-button>
+              <el-button type="danger" link @click="confirmDeleteScore(row, true)">删除</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+        <div v-if="!loadingAllScores && !allScores.length" style="color: #909399; text-align: center; padding: 24px;">
+          暂无提交记录
+        </div>
+        <template #footer>
+          <el-button @click="showAllScoresDialog = false">关闭</el-button>
+        </template>
+      </el-dialog>
+
       <el-dialog v-model="showScoreDetailDialog" title="答题详情" width="720px">
         <div v-if="scoreDetail" style="margin-bottom: 12px;">
           <span>学生：<strong>{{ scoreDetail.username }}</strong></span>
+          <span v-if="scoreDetail.examName" style="margin-left: 16px;">考试：<strong>{{ scoreDetail.examName }}</strong></span>
           <span style="margin-left: 16px;">总分：<strong>{{ scoreDetail.score }}</strong></span>
+          <span style="margin-left: 16px;">提交时间：<strong>{{ formatTime(scoreDetail.submittedAt) }}</strong></span>
         </div>
         <el-table :data="scoreDetail?.details || []" style="width: 100%">
           <el-table-column prop="questionId" label="题号" width="70" />
@@ -201,6 +235,7 @@ import axios from 'axios'
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import ExamTaking from './ExamTaking.vue'
+import { isExamActive, isExamEnded, isExamStarted } from '../utils/examTime'
 
 export default {
   props: {
@@ -213,10 +248,13 @@ export default {
     const showExamDialog = ref(false)
     const showQuestionDialog = ref(false)
     const showScoresDialog = ref(false)
+    const showAllScoresDialog = ref(false)
     const scoresDialogTitle = ref('学生成绩')
     const scoresExam = ref(null)
     const examScores = ref([])
+    const allScores = ref([])
     const loadingScores = ref(false)
+    const loadingAllScores = ref(false)
     const showScoreDetailDialog = ref(false)
     const scoreDetail = ref(null)
     const showScoreEditDialog = ref(false)
@@ -227,7 +265,9 @@ export default {
     const examQuestions = reactive({})
     const questionCounts = reactive({})
 
+    const editingExamId = ref(null)
     const examForm = reactive({ name: '', startTime: '', endTime: '' })
+    const examDialogTitle = computed(() => (editingExamId.value ? '编辑考试' : '创建考试'))
     const questionForm = reactive({
       examId: null,
       content: '',
@@ -243,7 +283,15 @@ export default {
       return String(value).replace('T', ' ').slice(0, 19)
     }
 
+    function toPickerTime(value) {
+      if (!value) return ''
+      const s = String(value).replace(' ', 'T')
+      if (s.length === 16) return `${s}:00`
+      return s.slice(0, 19)
+    }
+
     function resetExamForm() {
+      editingExamId.value = null
       examForm.name = ''
       examForm.startTime = ''
       examForm.endTime = ''
@@ -259,6 +307,15 @@ export default {
 
     function openExamDialog() {
       resetExamForm()
+      showExamDialog.value = true
+    }
+
+    function openEditExamDialog(exam) {
+      resetExamForm()
+      editingExamId.value = exam.examId
+      examForm.name = exam.name
+      examForm.startTime = toPickerTime(exam.startTime)
+      examForm.endTime = toPickerTime(exam.endTime)
       showExamDialog.value = true
     }
 
@@ -297,7 +354,25 @@ export default {
       }
     }
 
+    function canStartExam(exam) {
+      return isExamActive(exam)
+    }
+
+    function examEnterTip(exam) {
+      if (!isExamStarted(exam)) {
+        return `考试尚未开始，开始时间：${formatTime(exam.startTime)}`
+      }
+      if (isExamEnded(exam)) {
+        return `考试已结束，结束时间：${formatTime(exam.endTime)}`
+      }
+      return ''
+    }
+
     function startExam(exam) {
+      if (!canStartExam(exam)) {
+        ElMessage.warning(examEnterTip(exam))
+        return
+      }
       selected.value = exam
     }
 
@@ -316,18 +391,27 @@ export default {
         return
       }
       submittingExam.value = true
+      const payload = {
+        name: examForm.name.trim(),
+        startTime: examForm.startTime,
+        endTime: examForm.endTime
+      }
       try {
-        const { data } = await axios.post('/api/exams', {
-          name: examForm.name.trim(),
-          startTime: examForm.startTime,
-          endTime: examForm.endTime
-        })
-        showExamDialog.value = false
-        await loadExams()
-        ElMessage.success('考试已创建')
-        openQuestionDialog(data.examId)
+        if (editingExamId.value) {
+          await axios.put(`/api/exams/${editingExamId.value}`, payload)
+          showExamDialog.value = false
+          await loadExams()
+          ElMessage.success('考试时间已更新')
+        } else {
+          const { data } = await axios.post('/api/exams', payload)
+          showExamDialog.value = false
+          await loadExams()
+          ElMessage.success('考试已创建')
+          openQuestionDialog(data.examId)
+        }
       } catch (e) {
-        ElMessage.error(e.response?.data?.message || e.message || '创建考试失败')
+        const msg = e.response?.data?.message || e.message
+        ElMessage.error(msg || (editingExamId.value ? '更新失败' : '创建考试失败'))
       } finally {
         submittingExam.value = false
       }
@@ -337,6 +421,25 @@ export default {
       if (!scoresExam.value) return
       const { data } = await axios.get(`/api/exams/${scoresExam.value.examId}/scores`)
       examScores.value = data
+    }
+
+    async function reloadAllScores() {
+      const { data } = await axios.get('/api/scores')
+      allScores.value = data
+    }
+
+    async function openAllScoresDialog() {
+      allScores.value = []
+      showAllScoresDialog.value = true
+      loadingAllScores.value = true
+      try {
+        await reloadAllScores()
+      } catch (e) {
+        ElMessage.error(e.response?.data?.message || '加载提交记录失败')
+        showAllScoresDialog.value = false
+      } finally {
+        loadingAllScores.value = false
+      }
     }
 
     async function openScoresDialog(exam) {
@@ -397,7 +500,8 @@ export default {
           : { score: scoreEditForm.value.score }
         await axios.put(`/api/scores/${scoreEditForm.value.scoreId}`, body)
         showScoreEditDialog.value = false
-        await reloadExamScores()
+        if (showAllScoresDialog.value) await reloadAllScores()
+        if (scoresExam.value && showScoresDialog.value) await reloadExamScores()
         ElMessage.success('成绩已更新')
       } catch (e) {
         ElMessage.error(e.response?.data?.message || '保存失败')
@@ -406,7 +510,7 @@ export default {
       }
     }
 
-    async function confirmDeleteScore(row) {
+    async function confirmDeleteScore(row, fromAllList = false) {
       try {
         await ElMessageBox.confirm(
           `确定删除学生「${row.username}」的考试记录？`,
@@ -418,7 +522,8 @@ export default {
       }
       try {
         await axios.delete(`/api/scores/${row.scoreId}`)
-        await reloadExamScores()
+        if (fromAllList || showAllScoresDialog.value) await reloadAllScores()
+        if (scoresExam.value && showScoresDialog.value) await reloadExamScores()
         ElMessage.success('记录已删除')
       } catch (e) {
         ElMessage.error(e.response?.data?.message || '删除失败')
@@ -494,9 +599,12 @@ export default {
       showExamDialog,
       showQuestionDialog,
       showScoresDialog,
+      showAllScoresDialog,
       scoresDialogTitle,
       examScores,
+      allScores,
       loadingScores,
+      loadingAllScores,
       showScoreDetailDialog,
       scoreDetail,
       showScoreEditDialog,
@@ -505,18 +613,23 @@ export default {
       submittingExam,
       submittingQuestion,
       examForm,
+      examDialogTitle,
       questionForm,
       examQuestions,
       questionCounts,
       formatTime,
       loadExams,
       openExamDialog,
+      openEditExamDialog,
       openQuestionDialog,
+      canStartExam,
+      examEnterTip,
       startExam,
       onFinished,
       submitExam,
       submitQuestion,
       openScoresDialog,
+      openAllScoresDialog,
       openScoreDetail,
       openScoreEdit,
       recalcEditTotal,

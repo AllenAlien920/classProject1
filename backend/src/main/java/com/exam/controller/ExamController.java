@@ -13,7 +13,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -41,11 +44,32 @@ public class ExamController {
 
     @GetMapping("/exams/{id}/questions")
     public List<?> getExamQuestions(@PathVariable Long id) {
+        requireExamActive(id);
         return questionRepository.findByExamId(id);
     }
 
     @PostMapping("/exams")
     public Exam createExam(@RequestBody Exam exam) {
+        return examRepository.save(exam);
+    }
+
+    @PutMapping("/exams/{id}")
+    public Exam updateExam(@PathVariable Long id, @RequestBody Exam body) {
+        Exam exam = examRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "exam not found"));
+        if (body.getName() != null && !body.getName().isBlank()) {
+            exam.setName(body.getName().trim());
+        }
+        if (body.getStartTime() != null) {
+            exam.setStartTime(body.getStartTime());
+        }
+        if (body.getEndTime() != null) {
+            exam.setEndTime(body.getEndTime());
+        }
+        if (exam.getStartTime() != null && exam.getEndTime() != null
+                && !exam.getEndTime().isAfter(exam.getStartTime())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "end time must be after start time");
+        }
         return examRepository.save(exam);
     }
 
@@ -66,18 +90,9 @@ public class ExamController {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "exam not found");
         }
         List<Map<String, Object>> rows = new ArrayList<>();
-        for (Score s : scoreRepository.findByExamId(id)) {
-            String username = userRepository.findById(s.getUserId())
-                    .map(u -> u.getUsername())
-                    .orElse("用户#" + s.getUserId());
-            rows.add(Map.of(
-                    "scoreId", s.getScoreId(),
-                    "userId", s.getUserId(),
-                    "username", username,
-                    "examId", s.getExamId(),
-                    "score", s.getScore() == null ? 0 : s.getScore()
-            ));
-        }
+        scoreRepository.findByExamId(id).stream()
+                .sorted(Comparator.comparing(Score::getSubmittedAt, Comparator.nullsLast(Comparator.reverseOrder())))
+                .forEach(s -> rows.add(toScoreSummary(s)));
         return rows;
     }
 
@@ -89,9 +104,12 @@ public class ExamController {
     @PostMapping("/submitAnswers")
     public Object submitAnswers(@RequestBody java.util.Map<String, Object> payload) {
         // payload: { examId:Long, userId:Long, answers: {questionId: "A"} }
+        Long examId = payload.get("examId") == null ? null : Long.valueOf(payload.get("examId").toString());
+        if (examId != null) {
+            requireExamSubmittable(examId);
+        }
         try {
             Long userId = payload.get("userId") == null ? null : Long.valueOf(payload.get("userId").toString());
-            Long examId = payload.get("examId") == null ? null : Long.valueOf(payload.get("examId").toString());
             java.util.Map<String, String> answers = (java.util.Map<String, String>) payload.get("answers");
 
             int total = 0;
@@ -121,6 +139,7 @@ public class ExamController {
             s.setUserId(userId);
             s.setExamId(examId);
             s.setScore(total);
+            s.setSubmittedAt(LocalDateTime.now());
             try {
                 s.setDetailsJson(objectMapper.writeValueAsString(details));
             } catch (Exception ignored) {
@@ -131,6 +150,47 @@ public class ExamController {
             return java.util.Map.of("total", total, "details", details, "scoreId", s.getScoreId());
         } catch (Exception ex) {
             return java.util.Map.of("error", ex.getMessage());
+        }
+    }
+
+    private Map<String, Object> toScoreSummary(Score s) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("scoreId", s.getScoreId());
+        row.put("userId", s.getUserId());
+        row.put("username", userRepository.findById(s.getUserId())
+                .map(u -> u.getUsername())
+                .orElse("用户#" + s.getUserId()));
+        row.put("examId", s.getExamId());
+        row.put("examName", examRepository.findById(s.getExamId())
+                .map(Exam::getName)
+                .orElse("考试#" + s.getExamId()));
+        row.put("score", s.getScore() == null ? 0 : s.getScore());
+        row.put("submittedAt", s.getSubmittedAt());
+        return row;
+    }
+
+    private void requireExamActive(Long examId) {
+        Exam exam = examRepository.findById(examId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "exam not found"));
+        LocalDateTime now = LocalDateTime.now();
+        if (exam.getStartTime() != null && now.isBefore(exam.getStartTime())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "考试尚未开始");
+        }
+        if (exam.getEndTime() != null && !now.isBefore(exam.getEndTime())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "考试已结束");
+        }
+    }
+
+    /** 允许答题中自动提交，结束后 30 秒内仍可提交 */
+    private void requireExamSubmittable(Long examId) {
+        Exam exam = examRepository.findById(examId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "exam not found"));
+        LocalDateTime now = LocalDateTime.now();
+        if (exam.getStartTime() != null && now.isBefore(exam.getStartTime())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "考试尚未开始");
+        }
+        if (exam.getEndTime() != null && now.isAfter(exam.getEndTime().plusSeconds(30))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "考试已结束");
         }
     }
 }
