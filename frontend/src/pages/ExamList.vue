@@ -20,9 +20,10 @@
 <script>
 import axios from 'axios'
 import { ref } from 'vue'
+import ExamTaking from './ExamTaking.vue'
 export default {
   props: ['user'],
-  components: { ExamTaking: () => import('./ExamTaking.vue') },
+  components: { ExamTaking },
   setup() {
     const exams = ref([])
     const selected = ref(null)

@@ -7,5 +7,7 @@ INSERT INTO `question` (question_id, content, options, answer, score) VALUES
 (3, 'CSS 用于？', '["A. 页面结构","B. 页面样式","C. 数据库管理","D. 后端编程"]', 'B', 5)
 ON DUPLICATE KEY UPDATE content=VALUES(content);
 
-INSERT INTO `user` (user_id, username, password, role) VALUES (1,'admin','admin','ADMIN')
+INSERT INTO `user` (user_id, username, password, role) VALUES
+(1,'admin','admin','ADMIN'),
+(2,'student','student','USER')
 ON DUPLICATE KEY UPDATE username=username;
