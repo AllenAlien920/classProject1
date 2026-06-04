@@ -23,7 +23,9 @@ docker run -d \
   -e MYSQL_USER=exam \
   -e MYSQL_PASSWORD=exampass \
   -p 3306:3306 \
-  mysql:8.0
+  mysql:8.0 \
+  --character-set-server=utf8mb4 \
+  --collation-server=utf8mb4_unicode_ci
 
 # 等待 MySQL 就绪
 echo "⏳ 等待 MySQL 初始化（约 10-15 秒）..."

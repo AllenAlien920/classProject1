@@ -16,6 +16,7 @@
       <div style="margin-bottom: 16px;"><strong>总分: {{ result.total }}</strong></div>
       <el-table :data="result.details">
         <el-table-column prop="questionId" label="题目ID"/>
+        <el-table-column prop="userAnswer" label="你的答案"/>
         <el-table-column prop="score" label="得分"/>
         <el-table-column prop="correctAnswer" label="正确答案"/>
       </el-table>

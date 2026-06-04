@@ -27,7 +27,9 @@ if ($existing) {
       -e MYSQL_USER=exam `
       -e MYSQL_PASSWORD=exampass `
       -p 3306:3306 `
-      mysql:8.0 | Out-Null
+      mysql:8.0 `
+      --character-set-server=utf8mb4 `
+      --collation-server=utf8mb4_unicode_ci | Out-Null
 
     Write-Host "⏳ 等待 MySQL 初始化（约 15 秒）..." -ForegroundColor Yellow
     Start-Sleep -Seconds 15

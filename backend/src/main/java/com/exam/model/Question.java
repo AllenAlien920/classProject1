@@ -8,6 +8,8 @@ public class Question {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long questionId;
+    @Column(name = "exam_id")
+    private Long examId;
     @Lob
     private String content;
     private String options;
@@ -17,6 +19,8 @@ public class Question {
     // getters/setters
     public Long getQuestionId() { return questionId; }
     public void setQuestionId(Long questionId) { this.questionId = questionId; }
+    public Long getExamId() { return examId; }
+    public void setExamId(Long examId) { this.examId = examId; }
     public String getContent() { return content; }
     public void setContent(String content) { this.content = content; }
     public String getOptions() { return options; }
